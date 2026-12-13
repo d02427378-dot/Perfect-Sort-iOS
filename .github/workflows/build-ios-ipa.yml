@@ -47,7 +47,7 @@ jobs:
         run: |
           for name in P12_BASE64 P12_PASSWORD PROFILE_BASE64 TEAM_ID BUNDLE_ID; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub secret/variable: ${!name}"
+              echo "::error::Missing GitHub secret/variable: $name"
               exit 1
             fi
           done
