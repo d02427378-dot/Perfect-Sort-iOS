@@ -1,4 +1,4 @@
-name: Build Perfect Sort IPA
+name: Build Perfect Sort unsigned IPA
 
 on:
   workflow_dispatch:
@@ -6,13 +6,14 @@ on:
     branches: [main]
     paths:
       - "Perfect-Sort-iOS.zip"
+      - ".github/workflows/build-ios-ipa.yml"
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Archive and export iOS app
+    name: Build and package unsigned iOS IPA
     runs-on: macos-15
     timeout-minutes: 45
 
@@ -20,118 +21,60 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check required project archive
+      - name: Check and extract project archive
         run: |
           test -f Perfect-Sort-iOS.zip || {
-            echo "::error::Upload Perfect-Sort-iOS.zip to the repository root first."
+            echo "::error::Perfect-Sort-iOS.zip is missing from the repository root."
             exit 1
           }
-
-      - name: Extract project
-        run: |
           mkdir -p source
           unzip -q Perfect-Sort-iOS.zip -d source
           test -d source/iOS/PerfectSort.xcodeproj || {
             echo "::error::Expected source/iOS/PerfectSort.xcodeproj in the ZIP."
-            find source -maxdepth 3 -type d
+            find source -maxdepth 4 -type d
             exit 1
           }
 
-      - name: Check signing settings
-        env:
-          P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      - name: Show Xcode project and scheme
         run: |
-          for name in P12_BASE64 P12_PASSWORD PROFILE_BASE64 TEAM_ID BUNDLE_ID; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub secret/variable: $name"
-              exit 1
-            fi
-          done
+          xcodebuild -list -project source/iOS/PerfectSort.xcodeproj
 
-      - name: Import Apple Distribution certificate
-        env:
-          P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-        run: |
-          KEYCHAIN_PATH="$RUNNER_TEMP/perfect-sort.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
-          echo "$KEYCHAIN_PASSWORD" > "$RUNNER_TEMP/keychain-password"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
-          security import "$RUNNER_TEMP/distribution.p12" -k "$KEYCHAIN_PATH" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security list-keychains -d user -s "$KEYCHAIN_PATH"
-
-      - name: Install App Store provisioning profile
-        env:
-          PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-        run: |
-          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
-          mkdir -p "$PROFILE_DIR"
-          echo "$PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
-          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
-          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")
-          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/profile.plist")
-          cp "$RUNNER_TEMP/profile.mobileprovision" "$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
-          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
-
-      - name: Archive app
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      - name: Build app without Apple signing
         run: |
           xcodebuild \
             -project source/iOS/PerfectSort.xcodeproj \
             -scheme PerfectSort \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath "$RUNNER_TEMP/PerfectSort.xcarchive" \
-            archive \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/PerfectSortDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
 
-      - name: Create export options
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      - name: Package unsigned IPA
         run: |
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>destination</key><string>export</string>
-            <key>method</key><string>app-store-connect</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>teamID</key><string>$TEAM_ID</string>
-            <key>provisioningProfiles</key>
-            <dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
-            <key>stripSwiftSymbols</key><true/>
-            <key>uploadSymbols</key><true/>
-          </dict>
-          </plist>
-          PLIST
+          APP_PATH="$RUNNER_TEMP/PerfectSortDerivedData/Build/Products/Release-iphoneos/PerfectSort.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::PerfectSort.app was not produced at the expected path."
+            find "$RUNNER_TEMP/PerfectSortDerivedData/Build/Products" -maxdepth 4 -print || true
+            exit 1
+          fi
 
-      - name: Export IPA
-        run: |
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/PerfectSort.xcarchive" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+          PACKAGE_DIR="$RUNNER_TEMP/PerfectSortPackage"
+          mkdir -p "$PACKAGE_DIR/Payload"
+          ditto "$APP_PATH" "$PACKAGE_DIR/Payload/PerfectSort.app"
+          (cd "$PACKAGE_DIR" && /usr/bin/zip -qr "$RUNNER_TEMP/PerfectSort-unsigned.ipa" Payload)
+          /usr/bin/unzip -t "$RUNNER_TEMP/PerfectSort-unsigned.ipa"
+          ls -lh "$RUNNER_TEMP/PerfectSort-unsigned.ipa"
 
-      - name: Upload IPA artifact
+      - name: Upload unsigned IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PerfectSort-IPA
-          path: ${{ runner.temp }}/export/*.ipa
+          name: PerfectSort-unsigned-IPA
+          path: ${{ runner.temp }}/PerfectSort-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
