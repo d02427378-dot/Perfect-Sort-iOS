@@ -1,10 +1,10 @@
-# Perfect Sort — iOS IPA build
+# Perfect Sort — unsigned iOS IPA
 
-This repository contains the GitHub Actions workflow for building a signed iOS IPA from the original project archive.
+This repository builds an **unsigned iOS IPA** from the original Xcode project archive. No paid Apple Developer Program membership, certificate, provisioning profile, or App Store Connect key is needed to compile the IPA.
 
-## 1. Add the source archive
+## Source archive
 
-Upload the original `Perfect-Sort-iOS.zip` file to the repository root. Keep the filename exactly as shown. The ZIP must contain:
+The source archive is stored at the repository root as `Perfect-Sort-iOS.zip`. It must contain:
 
 ```
 iOS/PerfectSort.xcodeproj
@@ -12,35 +12,24 @@ iOS/PerfectSort.xcodeproj/xcshareddata/xcschemes/PerfectSort.xcscheme
 iOS/PerfectSort/...
 ```
 
-The archive is not committed automatically by the workflow because it is a binary project upload.
+## Build
 
-## 2. Configure the Bundle ID
+1. Open the **Actions** tab.
+2. Select **Build Perfect Sort IPA**.
+3. Open the latest workflow run.
+4. When it succeeds, download the **PerfectSort-unsigned-IPA** artifact.
+5. The artifact contains `PerfectSort-unsigned.ipa`.
 
-In Settings → Secrets and variables → Actions → Variables, create:
+The workflow uses a hosted macOS runner and Xcode. It compiles for the physical iOS device SDK with code signing disabled, then packages the built app in the standard `Payload/PerfectSort.app` IPA structure.
 
-- `IOS_BUNDLE_ID`: the exact Bundle ID registered in the Apple Developer account and matching the provisioning profile.
+## Important: installation and App Store distribution
 
-The source project currently contains the placeholder `com.example.perfectsort`. The workflow overrides this at build time with `IOS_BUNDLE_ID`.
+This artifact is **unsigned**. It is not installable directly on an iPhone and cannot be submitted to TestFlight or the App Store as-is. Installing on a personal device requires signing the app with a development provisioning profile. Apple documents a free Personal Team option in Xcode for testing on personal devices; those provisioning profiles expire after 7 days and need to be renewed.
 
-## 3. Add signing secrets
+Publishing through the App Store or TestFlight requires Apple Developer Program membership and valid distribution signing assets.
 
-In Settings → Secrets and variables → Actions → Secrets, add:
+## Project
 
-- `APPLE_CERTIFICATE_P12_BASE64`: base64-encoded Apple Distribution certificate (.p12).
-- `APPLE_CERTIFICATE_PASSWORD`: password used when exporting the .p12.
-- `APPLE_PROVISIONING_PROFILE_BASE64`: base64-encoded App Store provisioning profile (.mobileprovision).
-- `APPLE_TEAM_ID`: Apple Developer Team ID.
-
-The provisioning profile must match the Bundle ID and include the app capabilities used by the project (including Game Center if enabled). Never commit certificates, profiles, passwords, API keys, or private keys to the repository.
-
-## 4. Run the build
-
-Open Actions → Build Perfect Sort IPA → Run workflow.
-
-When successful, download the `PerfectSort-IPA` artifact from the workflow run. It contains the signed `.ipa`.
-
-## Notes
-
-- A signed App Store IPA requires an active Apple Developer Program membership and valid Apple signing assets.
-- GitHub Actions uses a hosted macOS runner with Xcode; no local Mac is required for this workflow.
-- This workflow builds and exports the IPA. It does not submit the app to App Store Connect.
+- Xcode project: `iOS/PerfectSort.xcodeproj`
+- Scheme: `PerfectSort`
+- Workflow: `.github/workflows/build-ios-ipa.yml`
