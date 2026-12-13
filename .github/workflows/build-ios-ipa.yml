@@ -41,14 +41,14 @@ jobs:
       - name: Check signing settings
         env:
           P12_BASE64: ${ secrets.APPLE_CERTIFICATE_P12_BASE64 }
-          P12_PASSWORD: ${ secrets.APPLE_CERTIFICATE_PASSWORD }
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE_BASE64: ${ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }
-          TEAM_ID: ${ secrets.APPLE_TEAM_ID }
-          BUNDLE_ID: ${ vars.IOS_BUNDLE_ID }
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
         run: |
           for name in P12_BASE64 P12_PASSWORD PROFILE_BASE64 TEAM_ID BUNDLE_ID; do
-            if [ -z "$$name" ]; then
-              echo "::error::Missing GitHub secret/variable: $$name"
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub secret/variable: ${!name}"
               exit 1
             fi
           done
@@ -56,7 +56,7 @@ jobs:
       - name: Import Apple Distribution certificate
         env:
           P12_BASE64: ${ secrets.APPLE_CERTIFICATE_P12_BASE64 }
-          P12_PASSWORD: ${ secrets.APPLE_CERTIFICATE_PASSWORD }
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
           KEYCHAIN_PATH="$RUNNER_TEMP/perfect-sort.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
@@ -84,8 +84,8 @@ jobs:
 
       - name: Archive app
         env:
-          TEAM_ID: ${ secrets.APPLE_TEAM_ID }
-          BUNDLE_ID: ${ vars.IOS_BUNDLE_ID }
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
         run: |
           xcodebuild \
             -project source/iOS/PerfectSort.xcodeproj \
@@ -102,8 +102,8 @@ jobs:
 
       - name: Create export options
         env:
-          TEAM_ID: ${ secrets.APPLE_TEAM_ID }
-          BUNDLE_ID: ${ vars.IOS_BUNDLE_ID }
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
         run: |
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
@@ -133,6 +133,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PerfectSort-IPA
-          path: ${ runner.temp }/export/*.ipa
+          path: ${{ runner.temp }}/export/*.ipa
           if-no-files-found: error
           retention-days: 14
